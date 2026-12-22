@@ -6,8 +6,6 @@
 
 ## التحميل
 
-- **حمّله من Microsoft Store:** https://apps.microsoft.com/detail/9NGR8B5PDJCR
-- **Get it from the Microsoft Store:** https://apps.microsoft.com/detail/9NGR8B5PDJCR
 
 أو حمّل نسخة ويندوز المحمولة ونسخة المتصفح من [صفحة الإصدارات](https://github.com/HekayatAlAnime/mego-pro/releases).
 
