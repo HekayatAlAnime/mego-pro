@@ -1,0 +1,50 @@
+{
+  "author": "MEGO",
+  "build": {
+    "appId": "com.mego.pro",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "app/**",
+      "build/icon.png",
+      "package.json"
+    ],
+    "portable": {
+      "artifactName": "MEGO-PRO-${version}-windows-x64-portable.${ext}"
+    },
+    "productName": "MEGO PRO",
+    "win": {
+      "artifactName": "MEGO-PRO-${version}-windows-x64.${ext}",
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "arch": [
+            "x64"
+          ],
+          "target": "portable"
+        }
+      ]
+    }
+  },
+  "description": "برنامج MEGO PRO المحاسبي — نسخة ويندوز محلية تعمل دون إنترنت",
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "license": "MIT",
+  "main": "main.js",
+  "name": "mego-pro-desktop",
+  "productName": "MEGO PRO",
+  "scripts": {
+    "dist:win": "npm run sync-app && electron-builder --win portable --x64",
+    "dist:win-zip": "npm run sync-app && electron-builder --win zip --x64",
+    "start": "npm run sync-app && electron .",
+    "sync-app": "node scripts/sync-app.js"
+  },
+  "version": "1.0.0"
+}
