@@ -1049,7 +1049,7 @@ taxHtml=`<br>الضريبة المدخلة: <b>${money(vat)}</b> • أطراف 
 if(box)box.innerHTML=`إجمالي المدين: <b>${money(d)}</b><br>إجمالي الدائن: <b>${money(c)}</b><br>${Math.abs(d-c)<0.01&&d>0?'<span class="badge">القيد متوازن</span>':'<span class="badge bad">القيد غير متوازن</span>'}${taxHtml}`;return{d,c}}
 function saveJournal(e){if(!requireRole(ACCT_PLUS))return;e.preventDefault();guardFresh();const t=calcJournal();if(Math.abs(t.d-t.c)>=0.01||!t.d)return toast('لا يمكن ترحيل قيد غير متوازن');const lines=$$('.jline').map(r=>({account:r.querySelector('.acc').value,debit:r2(r.querySelector('.debit').value),credit:r2(r.querySelector('.credit').value)})).filter(l=>l.debit||l.credit);if(lines.some(l=>l.debit&&l.credit))return toast('كل طرف في القيد إما مدين أو دائن، لا الاثنان معاً');if(!$('#jDate').value||!$('#jMemo').value.trim())return toast('أدخل تاريخ القيد وبيانه');const taxEntry=document.getElementById('jTax')?.checked?{type:$('#jTaxType').value,base:r2($('#jTaxBase').value),vat:r2($('#jTaxVat').value)}:null;
 try{transact(()=>postJournal({date:$('#jDate').value,ref:nextNo('JV','journal',db.journal),memo:$('#jMemo').value,costCenterId:$('#jCostCenter')?.value||'',taxEntry,lines}))}catch(err){return toast(err.message)}closeModal();if(save())toast('تم ترحيل القيد')}
-function renderAccounts(){const b=balances();$('#page-accounts').innerHTML=`<div class="card"><h2>شجرة الحسابات والأرصدة</h2><form class="form" onsubmit="addAccount(event)"><div class="field"><label>رمز الحساب</label><input name="code" required placeholder="5050"></div><div class="field"><label>اسم الحساب</label><input name="name" required></div><div class="field"><label>النوع</label><select name="type"><option>أصول</option><option>خصوم</option><option>حقوق ملكية</option><option>إيرادات</option><option>مصروفات</option></select></div><div class="field"><label>&nbsp;</label><button class="btn">+ إضافة حساب</button></div></form><div style="overflow:auto;margin-top:16px"><table><tr><th>الرمز</th><th>الحساب</th><th>النوع</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr>${Object.values(b).sort((a,b)=>a.code.localeCompare(b.code)).map(a=>`<tr><td>${a.code}</td><td><b>${esc(a.name)}</b></td><td>${a.type}</td><td>${money(a.debit)}</td><td>${money(a.credit)}</td><td><b>${money(Math.abs(a.balance))} ${a.balance>=0?'مدين':'دائن'}</b></td></tr>`).join('')}</table></div></div>`}
+function renderAccounts(){const b=balances();$('#page-accounts').innerHTML=`<div class="card"><h2>شجرة الحسابات والأرصدة</h2><div class="toolbar"><button class="btn" onclick="printChartOfAccounts()">طباعة شجرة الحسابات PDF</button><button class="btn light" onclick="issueReportCSV('chart')">Excel/CSV</button></div><form class="form" onsubmit="addAccount(event)"><div class="field"><label>رمز الحساب</label><input name="code" required placeholder="5050"></div><div class="field"><label>اسم الحساب</label><input name="name" required></div><div class="field"><label>النوع</label><select name="type"><option>أصول</option><option>خصوم</option><option>حقوق ملكية</option><option>إيرادات</option><option>مصروفات</option></select></div><div class="field"><label>&nbsp;</label><button class="btn">+ إضافة حساب</button></div></form><div style="overflow:auto;margin-top:16px"><table><tr><th>الرمز</th><th>الحساب</th><th>النوع</th><th>مدين</th><th>دائن</th><th>الرصيد</th></tr>${Object.values(b).sort((a,b)=>a.code.localeCompare(b.code)).map(a=>`<tr><td>${a.code}</td><td><b>${esc(a.name)}</b></td><td>${a.type}</td><td>${money(a.debit)}</td><td>${money(a.credit)}</td><td><b>${money(Math.abs(a.balance))} ${a.balance>=0?'مدين':'دائن'}</b></td></tr>`).join('')}</table></div></div>`}
 function addAccount(e){if(!requireRole(ACCT_PLUS))return;e.preventDefault();const f=new FormData(e.target),code=f.get('code').trim();if(db.accounts.some(a=>a.code===code))return toast('رمز الحساب موجود مسبقاً');db.accounts.push({code,name:f.get('name'),type:f.get('type')});save();toast('تمت إضافة الحساب')}
 /* ===== مراكز التكلفة والقيود الضريبية وتقرير الضرائب بضغطة زر ===== */
 function costCentersList(){if(!Array.isArray(db.costCenters))db.costCenters=[];return db.costCenters}
@@ -1220,6 +1220,11 @@ const REPORT_DEFS=[
 {key:'payroll',title:'تقرير الرواتب والموظفين',desc:'الموظفون ورواتبهم المصروفة عن فترة',period:'range',roles:['admin','accountant','viewer']},
 {key:'assets',title:'تقرير الأصول الثابتة والإهلاك',desc:'التكلفة ومجمع الإهلاك والقيمة الدفترية لكل أصل',period:'none',roles:['admin','accountant','viewer']},
 {key:'expenses',title:'تقرير المصروفات',desc:'المصروفات بالحساب وتفاصيلها عن فترة',period:'range',roles:['admin','accountant','viewer']},
+{key:'trialall',title:'ميزان المراجعة بأنواعه',desc:'بالمجاميع وبالأرصدة وبالمجاميع والأرصدة معاً، وقبل التسويات والإقفال وبعدها، وبمستويات الشجرة مع تحقق التوازن',period:'range',roles:['admin','accountant','viewer']},
+{key:'chart',title:'شجرة الحسابات',desc:'طباعة الشجرة كاملة بالأكواد والمستويات والأنواع والمجاميع والأرصدة PDF وExcel',period:'asof',roles:['admin','accountant','viewer']},
+{key:'cashflow',title:'قائمة التدفقات النقدية',desc:'تشغيلية واستثمارية وتمويلية من القيود مع تحقق النقد أول وآخر الفترة',period:'range',roles:['admin','accountant','viewer']},
+{key:'equity',title:'قائمة التغيرات في حقوق الملكية',desc:'رأس المال والأرباح المحتجزة وربح الفترة وإجمالي حقوق الملكية',period:'range',roles:['admin','accountant','viewer']},
+{key:'notes',title:'الإيضاحات المتممة للقوائم المالية',desc:'أساس الإعداد والسياسات والنقد والذمم والمخزون والأصول وإهلاكها والضريبة بأرقام من الدفاتر',period:'range',roles:['admin','accountant','viewer']},
 {key:'audit',title:'سجل العمليات',desc:'عمليات البرنامج والمستخدم المنفذ عن فترة',period:'range',roles:['admin','accountant','viewer']}];
 function canReport(key){const d=REPORT_DEFS.find(x=>x.key===key);return !!d&&!!currentUser&&d.roles.includes(currentUser.role)}
 function repPeriod(key){const d=REPORT_DEFS.find(x=>x.key===key),from=document.getElementById('repFrom-'+key)?.value||'',to=document.getElementById('repTo-'+key)?.value||'';
@@ -1237,6 +1242,85 @@ const repSection=(heading,headers,rows,total)=>({heading,headers,rows,total});
 function agingBuckets(docs,asOf){const out=[0,0,0,0,0];docs.forEach(d=>{const due=d.due||d.date,rem=r2(d.total-d.paid);if(rem<=0)return;
 const days=Math.floor((new Date(asOf)-new Date(due))/86400000);
 out[days<=0?0:days<=30?1:days<=60?2:days<=90?3:4]=r2(out[days<=0?0:days<=30?1:days<=60?2:days<=90?3:4]+rem)});return out}
+function accountLevel(code){const c=String(code);return c.length<=1?1:c.length<=2?2:c.length<=3?3:4}
+function trialSections(p){
+ const mk=(title,b,mode)=>{const rows=Object.values(b).filter(a=>a.debit||a.credit).sort((x,y)=>x.code.localeCompare(y.code));
+  if(mode==='totals')return repSection(title,['الحساب','النوع','المستوى','مجاميع مدينة','مجاميع دائنة'],
+   rows.map(a=>[a.code+' - '+a.name,a.type,accountLevel(a.code),a.debit,a.credit]),
+   ['الإجمالي','','',r2(rows.reduce((s,a)=>s+a.debit,0)),r2(rows.reduce((s,a)=>s+a.credit,0))]);
+  if(mode==='balances')return repSection(title,['الحساب','النوع','المستوى','رصيد مدين','رصيد دائن'],
+   rows.filter(a=>Math.abs(a.balance)>0.004).map(a=>[a.code+' - '+a.name,a.type,accountLevel(a.code),a.balance>0?a.balance:0,a.balance<0?-a.balance:0]),
+   ['الإجمالي','','',r2(rows.reduce((s,a)=>s+Math.max(a.balance,0),0)),r2(rows.reduce((s,a)=>s+Math.max(-a.balance,0),0))]);
+  return repSection(title,['الحساب','النوع','المستوى','مجاميع مدينة','مجاميع دائنة','رصيد مدين','رصيد دائن'],
+   rows.map(a=>[a.code+' - '+a.name,a.type,accountLevel(a.code),a.debit,a.credit,a.balance>0?a.balance:0,a.balance<0?-a.balance:0]),
+   ['الإجمالي','','',r2(rows.reduce((s,a)=>s+a.debit,0)),r2(rows.reduce((s,a)=>s+a.credit,0)),r2(rows.reduce((s,a)=>s+Math.max(a.balance,0),0)),r2(rows.reduce((s,a)=>s+Math.max(-a.balance,0),0))])};
+ const all=journalBalances({from:p.from||'',to:p.to,costCenter:p.costCenter||''});
+ const before=(()=>{const b={};db.accounts.forEach(a=>b[a.code]={...a,debit:0,credit:0,balance:0});
+  db.journal.filter(j=>inPeriod(j.date,p)&&(!p.costCenter||(j.costCenterId||'')===p.costCenter)&&!['closing','closing-reversal','adjustment','depreciation'].includes(j.sourceType||''))
+  .forEach(j=>j.lines.forEach(l=>{if(!b[l.account])b[l.account]={code:l.account,name:accountName(l.account),type:'أخرى',debit:0,credit:0,balance:0};b[l.account].debit=r2(b[l.account].debit+(+l.debit||0));b[l.account].credit=r2(b[l.account].credit+(+l.credit||0))}));
+  Object.values(b).forEach(x=>x.balance=r2(x.debit-x.credit));return b})();
+ const byLevel={};Object.values(all).forEach(a=>{const k=String(a.code).slice(0,1);byLevel[k]=byLevel[k]||{debit:0,credit:0};byLevel[k].debit=r2(byLevel[k].debit+a.debit);byLevel[k].credit=r2(byLevel[k].credit+a.credit)});
+ const td=r2(Object.values(all).reduce((s,a)=>s+a.debit,0)),tc=r2(Object.values(all).reduce((s,a)=>s+a.credit,0));
+ return[mk('ميزان المراجعة بالمجاميع',all,'totals'),mk('ميزان المراجعة بالأرصدة',all,'balances'),mk('ميزان المراجعة بالمجاميع والأرصدة معاً',all,'both'),
+  mk('ميزان المراجعة قبل التسويات والإقفال',before,'both'),mk('ميزان المراجعة بعد التسويات والإقفال',all,'both'),
+  repSection('تجميع بمستوى الشجرة الأول (أول رقم من الكود)',['المستوى','مجاميع مدينة','مجاميع دائنة'],Object.entries(byLevel).sort().map(([k,v])=>[k,v.debit,v.credit])),
+  repSection('تحقق التوازن',['البند','المبلغ'],[['إجمالي المدين',td],['إجمالي الدائن',tc],['الفرق (يجب أن يكون صفراً)',r2(td-tc)]])]}
+function cashflowSections(p){
+ const cashCodes=['1010','1020'];const cats={operating:{in:0,out:0,rows:{}},investing:{in:0,out:0,rows:{}},financing:{in:0,out:0,rows:{}}};
+ const classify=code=>{const a=db.accounts.find(x=>x.code===code);const t=a?a.type:'';
+  if(['3010','3020'].includes(code)||t==='حقوق ملكية')return'financing';
+  if(code.startsWith('11')||code==='1060'||/أصول ثابتة|معدات|سيارات|أثاث/.test(a?a.name:''))return'investing';
+  return'operating'};
+ db.journal.filter(j=>inPeriod(j.date,p)&&(!p.costCenter||(j.costCenterId||'')===p.costCenter)).forEach(j=>{
+  const cashNet=r2(j.lines.filter(l=>cashCodes.includes(l.account)).reduce((s,l)=>s+(+l.debit||0)-(+l.credit||0),0));
+  if(!cashNet)return;
+  const others=j.lines.filter(l=>!cashCodes.includes(l.account));
+  const totOther=others.reduce((s,l)=>s+Math.abs((+l.debit||0)-(+l.credit||0)),0)||1;
+  others.forEach(l=>{const share=r2(cashNet*Math.abs((+l.debit||0)-(+l.credit||0))/totOther);const cat=cats[classify(l.account)];
+   const name=l.account+' - '+accountName(l.account);cat.rows[name]=r2((cat.rows[name]||0)+share);
+   if(share>0)cat.in=r2(cat.in+share);else cat.out=r2(cat.out-share)})});
+ const sec=(title,c)=>repSection(title,['البند','المبلغ'],Object.entries(c.rows).sort().map(([n,v])=>[n,v]),['صافي '+title,r2(c.in-c.out)]);
+ const netOp=r2(cats.operating.in-cats.operating.out),netInv=r2(cats.investing.in-cats.investing.out),netFin=r2(cats.financing.in-cats.financing.out);
+ const balAt=date=>{const b=journalBalances({from:'',to:date});return r2(cashCodes.reduce((s,c)=>s+(b[c]?.balance||0),0))};
+ const opening=p.from?balAt(new Date(new Date(p.from)-86400000).toISOString().slice(0,10)):0;
+ const closing=balAt(p.to||today());
+ return[sec('التدفقات النقدية من الأنشطة التشغيلية',cats.operating),sec('التدفقات النقدية من الأنشطة الاستثمارية',cats.investing),sec('التدفقات النقدية من الأنشطة التمويلية',cats.financing),
+  repSection('صافي التغير في النقد',['البند','المبلغ'],[['صافي التشغيلية',netOp],['صافي الاستثمارية',netInv],['صافي التمويلية',netFin],['صافي التغير في النقد',r2(netOp+netInv+netFin)],['النقد أول الفترة (صندوق وبنك)',opening],['النقد آخر الفترة من الدفاتر',closing],['فرق التحقق',r2(opening+netOp+netInv+netFin-closing)]])]}
+function equitySections(p){
+ const bAll=journalBalances({from:'',to:p.to,costCenter:p.costCenter||''});
+ const bPer=journalBalances(p,true);
+ const cap=r2(-(bAll['3010']?.balance||0)),ret=r2(-(bAll['3020']?.balance||0));
+ const net=r2(-Object.values(bPer).filter(a=>a.type==='إيرادات').reduce((s,a)=>s+a.balance,0)-Object.values(bPer).filter(a=>a.type==='مصروفات').reduce((s,a)=>s+a.balance,0));
+ const eqRows=Object.values(bAll).filter(a=>a.type==='حقوق ملكية').map(a=>[a.code+' - '+a.name,r2(-a.balance)]);
+ return[repSection('قائمة التغيرات في حقوق الملكية',['البند','المبلغ'],
+  [...eqRows,['صافي ربح (خسارة) الفترة',net]],['إجمالي حقوق الملكية مع ربح الفترة',r2(cap+ret+net+(eqRows.filter(r=>!r[0].startsWith('3010')&&!r[0].startsWith('3020')).reduce((s,r)=>s+r[1],0)))])]}
+function notesSections(p){
+ const b=journalBalances({from:'',to:p.to,costCenter:p.costCenter||''});const bp=journalBalances(p,true);
+ const bal=c=>r2(b[c]?.balance||0);const rev=r2(-Object.values(bp).filter(a=>a.type==='إيرادات').reduce((s,a)=>s+a.balance,0));
+ const exp=r2(Object.values(bp).filter(a=>a.type==='مصروفات').reduce((s,a)=>s+a.balance,0));
+ const assetsCost=r2(db.assets.reduce((s,a)=>s+(+a.cost||0),0)),accum=r2(db.assets.reduce((s,a)=>s+(+a.accumulated||0),0));
+ const rows=[
+ ['1','أساس الإعداد: أُعدت القوائم من قيود يومية مزدوجة مرحّلة في البرنامج، والأسعار شاملة ضريبة القيمة المضافة بنسبة '+(db.settings.vatRate??15)+'% ما لم يُذكر غير ذلك، والعملة '+currencyCode()+'، والفترة '+p.label,''],
+ ['2','السياسات المحاسبية: المخزون بالتكلفة، والإهلاك بالقسط الثابت على العمر الإنتاجي، والإيراد عند إصدار الفاتورة، والمصروفات عند استحقاقها، وإلغاء المستندات بعكس القيود لا حذفها',''],
+ ['3','النقد وما في حكمه: الصندوق',bal('1010')],['3','النقد وما في حكمه: البنك',bal('1020')],
+ ['4','الذمم المدينة (العملاء)',bal('1030')],['5','المخزون بقيمة التكلفة في الدفاتر',bal('1040')],
+ ['6','ضريبة المدخلات المستحقة الاسترداد/المقاصة',bal('1050')],
+ ['7','الأصول الثابتة بالتكلفة',assetsCost],['7','مجمع إهلاك الأصول الثابتة',-accum],['7','القيمة الدفترية للأصول الثابتة',r2(assetsCost-accum)],
+ ['8','الذمم الدائنة (الموردون)',r2(-bal('2010'))],['9','ضريبة المخرجات المستحقة',r2(-bal('2020'))],
+ ['10','رأس المال',r2(-bal('3010'))],['10','الأرباح المحتجزة',r2(-bal('3020'))],
+ ['11','إيرادات الفترة',rev],['12','تكاليف ومصروفات الفترة',exp],['12','صافي ربح (خسارة) الفترة',r2(rev-exp)],
+ ['13','ضريبة القيمة المضافة: النسبة المطبقة على الفواتير الجديدة '+(db.settings.vatRate??15)+'%، والمستندات الصادرة بنسبتها المحفوظة فيها','']];
+ return[repSection('الإيضاحات المتممة للقوائم المالية',['رقم الإيضاح','البيان','المبلغ'],rows)]}
+function chartSections(p){
+ const b=journalBalances({from:'',to:p.to,costCenter:p.costCenter||''});
+ const rows=Object.values(b).sort((x,y)=>x.code.localeCompare(y.code)).map(a=>[a.code,'—'.repeat(Math.max(0,accountLevel(a.code)-1))+' '+a.name,a.type,accountLevel(a.code),a.debit,a.credit,a.balance>0?a.balance:0,a.balance<0?-a.balance:0]);
+ return[repSection('شجرة الحسابات كاملة بالأكواد والمستويات والأرصدة',['الكود','اسم الحساب','النوع','المستوى','مجاميع مدينة','مجاميع دائنة','رصيد مدين','رصيد دائن'],rows,
+  ['الإجمالي','','','',r2(rows.reduce((s,r)=>s+r[4],0)),r2(rows.reduce((s,r)=>s+r[5],0)),r2(rows.reduce((s,r)=>s+r[6],0)),r2(rows.reduce((s,r)=>s+r[7],0))])]}
+function printChartOfAccounts(){if(!canReport('chart'))return deny('ليست لديك صلاحية هذا التقرير بدورك الحالي');
+ const p={from:'',to:today(),costCenter:'',label:'حتى تاريخ '+today()};
+ printWindow('شجرة الحسابات',`<h2>شجرة الحسابات</h2>${esc(p.label)} • تاريخ الإصدار: ${today()}`,
+ chartSections(p).map(reportTableHTML).join(''));logAudit('طباعة شجرة الحسابات')}
+
 function buildReport(key,p){
 if(key==='trial'){const b=journalBalances({from:'',to:p.to,costCenter:p.costCenter||''}),rows=Object.values(b).filter(a=>Math.abs(a.balance)>0.004).sort((x,y)=>x.code.localeCompare(y.code))
 .map(a=>[a.code+' - '+a.name,a.type,a.balance>0?a.balance:0,a.balance<0?-a.balance:0]);
@@ -1254,6 +1338,11 @@ return{sections:[repSection('الأصول',['الحساب','المبلغ'],asset
 repSection('الخصوم',['الحساب','المبلغ'],liab.map(a=>[a.code+' - '+a.name,r2(-a.balance)]),['إجمالي الخصوم',tL]),
 repSection('حقوق الملكية',['الحساب','المبلغ'],[...eq.map(a=>[a.code+' - '+a.name,r2(-a.balance)]),['ربح الفترة حتى التاريخ',net]],['إجمالي حقوق الملكية والربح',r2(tE+net)]),
 repSection('التوازن',['البند','المبلغ'],[['الأصول',tA],['الخصوم + حقوق الملكية + الربح',r2(tL+tE+net)],['الفرق',r2(tA-tL-tE-net)]])]}}
+if(key==='trialall'){return{sections:trialSections(p)}}
+if(key==='chart'){return{sections:chartSections(p)}}
+if(key==='cashflow'){return{sections:cashflowSections(p)}}
+if(key==='equity'){return{sections:equitySections(p)}}
+if(key==='notes'){return{sections:notesSections(p)}}
 if(key==='vat'){return{sections:buildVatSections(p)}}
 if(key==='costcenters'){const rows=costCenterReportData(p);
 const sum=k=>r2(rows.reduce((s,r)=>s+r[k],0));
