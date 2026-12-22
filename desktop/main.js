@@ -1,6 +1,7 @@
 // MEGO PRO — نسخة ويندوز محلية (Electron)
 // البيانات: localStorage داخل ملف تعريف التطبيق (userData) + نسخ احتياطية JSON تلقائية.
-const { app, BrowserWindow, Menu, shell, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, Menu, shell, ipcMain, dialog, safeStorage } = require('electron');
+const { createDbManager } = require('./db');
 const path = require('path');
 const fs = require('fs');
 
@@ -72,6 +73,7 @@ function nowStamp() {
 // نسخة يومية تلقائية عند كل حفظ (مع تجميع الحفظات المتقاربة)
 ipcMain.on('mego:backup', (_event, json) => {
   if (!json) return;
+  try { getDbManager().schedulePersist(json); } catch (e) { /* لا نعطّل الحفظ المحلي */ }
   pendingBackupJson = json;
   clearTimeout(backupTimer);
   backupTimer = setTimeout(() => {
@@ -89,6 +91,43 @@ ipcMain.handle('mego:backup-now', (_event, json) => {
   } catch (e) {
     return { ok: false, error: String(e && e.message || e) };
   }
+});
+
+// ===== قاعدة البيانات: SQLite داخل الجهاز أو SQL Server/MySQL على الشبكة أو JSON احتياطي =====
+let dbManager = null;
+function getDbManager() {
+  if (!dbManager) {
+    dbManager = createDbManager({
+      userData: app.getPath('userData'),
+      safeStorage,
+      onEvent: (ev) => { if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.send('mego:db-event', ev); },
+    });
+  }
+  return dbManager;
+}
+ipcMain.handle('mego:db-info', () => getDbManager().getInfo());
+ipcMain.handle('mego:db-load-initial', (_e, localRaw) => getDbManager().loadInitial(localRaw || ''));
+ipcMain.handle('mego:db-test', (_e, mode, cfg) => getDbManager().testConnection(mode, cfg || {}));
+ipcMain.handle('mego:db-prepare-switch', (_e, mode, cfg) => getDbManager().prepareSwitch(mode, cfg || {}));
+ipcMain.handle('mego:db-switch', (_e, mode, cfg, migrate, currentRaw) => getDbManager().switchMode(mode, cfg || {}, !!migrate, currentRaw || ''));
+ipcMain.handle('mego:db-open-folder', () => { shell.openPath(app.getPath('userData')); return { ok: true }; });
+ipcMain.handle('mego:db-export-sqlite', async () => {
+  const r = await dialog.showSaveDialog(mainWindow, {
+    title: 'تصدير قاعدة SQLite', defaultPath: 'mego-pro.db',
+    filters: [{ name: 'SQLite', extensions: ['db'] }],
+  });
+  if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+  try { return getDbManager().exportSqliteTo(r.filePath); }
+  catch (e) { return { ok: false, error: String(e && e.message || e) }; }
+});
+ipcMain.handle('mego:db-import-sqlite', async (_e, currentRaw) => {
+  const r = await dialog.showOpenDialog(mainWindow, {
+    title: 'استيراد قاعدة SQLite', properties: ['openFile'],
+    filters: [{ name: 'SQLite', extensions: ['db'] }],
+  });
+  if (r.canceled || !r.filePaths.length) return { ok: false, canceled: true };
+  try { return getDbManager().importSqliteFrom(r.filePaths[0], currentRaw || ''); }
+  catch (e) { return { ok: false, error: String(e && e.message || e) }; }
 });
 
 // حقن خطّاف الحفظ: يراقب كتابة mego_pro_v1 في localStorage ويرسل نسخة للعملية الرئيسية

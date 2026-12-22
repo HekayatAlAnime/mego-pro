@@ -123,7 +123,7 @@ function storageState(){try{const raw=localStorage.getItem('mego_pro_v1');if(!ra
 function isStale(){const st=storageState();return !!(st&&st.raw!==lastSavedRaw&&st.version!==loadedVersion)}
 function reloadFromStorage(){const st=storageState();if(!st)return false;root=normalizeRoot(st.data);attachRoot();loadedVersion=st.version;lastSavedRaw=st.raw;ensureProData();return true}
 function guardFresh(){if(isStale()){reloadFromStorage();renderAll();toast('وُجدت بيانات أحدث من تبويب آخر، فأُعيد تحميلها قبل المتابعة حتى لا تُستبدل')}return true}
-function save(opts){opts=opts||{};if(!opts.system&&currentUser&&currentUser.role==='viewer'){toast('صلاحية المشاهد عرض فقط: لا يمكن الحفظ أو التعديل');if(storageState())reloadFromStorage();renderAll();return false}if(!opts.system&&!currentUser&&typeof bootDone!=='undefined'&&bootDone){toast('سجّل الدخول أولاً');return false}if(isStale()){reloadFromStorage();renderAll();toast('رُفض الحفظ: توجد بيانات أحدث من تبويب آخر، وأُعيد تحميلها. أعد إدخال تعديلك على النسخة الحديثة');return false}root._v=loadedVersion+1;try{const raw=serializeRoot();localStorage.setItem('mego_pro_v1',raw);loadedVersion=root._v;lastSavedRaw=raw}catch(e){root._v=loadedVersion;toast('تعذر الحفظ: مساحة المتصفح ممتلئة. نزّل نسخة احتياطية وقلّل حجم الشعار');return false}if(!opts.noRender)renderAll();return true}
+function save(opts){opts=opts||{};if(!opts.system&&currentUser&&currentUser.role==='viewer'){toast('صلاحية المشاهد عرض فقط: لا يمكن الحفظ أو التعديل');if(storageState())reloadFromStorage();renderAll();return false}if(!opts.system&&!currentUser&&typeof bootDone!=='undefined'&&bootDone){toast('سجّل الدخول أولاً');return false}if(isStale()){reloadFromStorage();renderAll();toast('رُفض الحفظ: توجد بيانات أحدث من تبويب آخر، وأُعيد تحميلها. أعد إدخال تعديلك على النسخة الحديثة');return false}root._v=loadedVersion+1;try{const raw=serializeRoot();localStorage.setItem('mego_pro_v1',raw);loadedVersion=root._v;lastSavedRaw=raw;try{if(window.megoDesktop&&window.megoDesktop.backup)window.megoDesktop.backup(raw)}catch(e2){}}catch(e){root._v=loadedVersion;toast('تعذر الحفظ: مساحة المتصفح ممتلئة. نزّل نسخة احتياطية وقلّل حجم الشعار');return false}if(!opts.noRender)renderAll();return true}
 let toastTimer=null;
 function hideToast(){const t=$('#toast');if(!t)return;t.classList.add('hidden');try{if(t.matches&&t.matches(':popover-open'))t.hidePopover()}catch(e){}}
 function showToastLayer(t){const dlg=document.querySelector('dialog[open]');
@@ -1391,10 +1391,133 @@ printWindow(title+' '+d.no,`<h2>${esc(title)} ${esc(d.no)}</h2>${cancelled?'<div
 ضريبة القيمة المضافة: ${money(d.vat)}<br>الإجمالي شامل الضريبة: ${money(d.total)}${d.paid!=null?'<br>المدفوع: '+money(d.paid)+'<br>المتبقي: '+money(r2(d.total-d.paid)):''}</h3>
 ${qr?'<div style="text-align:center;margin-top:16px">'+qr+'<div style="font-size:12px">امسح للتحقق من بيانات المستند</div></div>':''}`,
 {kind})}
+/* ===== قاعدة البيانات: SQLite داخل الجهاز أو SQL Server/MySQL على الشبكة (نسخة ويندوز) ===== */
+let dbInfoCache=null;
+function isDesktopApp(){return !!(window.megoDesktop&&window.megoDesktop.isDesktop&&window.megoDesktop.dbInfo)}
+function dbSettingsHTML(){
+if(!isDesktopApp())return `<div class="card" style="margin-top:16px"><h2>قاعدة البيانات</h2>
+<p>أنت في <b>نسخة المتصفح</b>: بياناتك محفوظة في تخزين المتصفح على هذا الجهاز، مع تصدير واستيراد JSON من قسم النسخ الاحتياطي أعلاه.</p>
+<p class="muted">ربط قاعدة بيانات SQL يكون من <b>نسخة ويندوز</b>، وفيها يختار العميل ما يناسبه: <b>SQLite</b> داخل الكمبيوتر بملف واحد دون خادم، أو <b>SQL Server</b> أو <b>MySQL/MariaDB</b> على الشبكة لعدة أجهزة وموظفين على بيانات واحدة.</p></div>`;
+return `<div class="card" style="margin-top:16px"><h2>قاعدة البيانات</h2><div id="dbSettingsBody"><p class="muted">جارٍ قراءة إعداد قاعدة البيانات...</p></div></div>`}
+async function refreshDbSettings(){
+const el=document.getElementById('dbSettingsBody');if(!el||!isDesktopApp())return;
+try{dbInfoCache=await window.megoDesktop.dbInfo()}catch(e){el.innerHTML='<p class="muted">تعذرت قراءة إعداد قاعدة البيانات.</p>';return}
+const info=dbInfoCache;
+if(!currentUser||currentUser.role!=='admin'){el.innerHTML=`<p>الطريقة الحالية: <b>${esc(info.modeLabel)}</b></p><p class="muted">تغيير طريقة قاعدة البيانات للمدير فقط.</p>`;return}
+const modeOpt=(v,label,desc)=>`<label style="display:block;border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0;cursor:pointer">
+<input type="radio" name="dbMode" value="${v}" ${info.mode===v?'checked':''} onchange="dbModeChanged()" style="width:auto"> <b>${label}</b>
+<span class="muted" style="display:block;margin-top:4px">${desc}</span></label>`;
+const netFields=(m,label,defPort)=>{const c=info[m]||{};return `<div id="dbFields-${m}" class="hidden">
+<div class="form">
+<div class="field"><label>عنوان الخادم (اسم الجهاز أو IP)</label><input id="db-${m}-server" value="${esc(c.server||'')}" placeholder="192.168.1.10"></div>
+<div class="field"><label>المنفذ</label><input id="db-${m}-port" type="number" value="${c.port||defPort}"></div>
+<div class="field"><label>اسم قاعدة البيانات</label><input id="db-${m}-database" value="${esc(c.database||'mego_pro')}"></div>
+<div class="field"><label>اسم المستخدم</label><input id="db-${m}-user" value="${esc(c.user||'')}"></div>
+<div class="field"><label>كلمة المرور ${c.hasPassword?'(محفوظة مشفرة — اتركها فارغة للإبقاء عليها)':''}</label><input id="db-${m}-password" type="password" autocomplete="off" placeholder="${c.hasPassword?'••••••••':''}"></div>
+${m==='mssql'?`<div class="field"><label>تشفير الاتصال</label><label style="display:flex;gap:8px;align-items:center"><input id="db-mssql-encrypt" type="checkbox" ${c.encrypt!==false?'checked':''} style="width:auto"> اتصال مشفر</label>
+<label style="display:flex;gap:8px;align-items:center;margin-top:6px"><input id="db-mssql-trust" type="checkbox" ${c.trustServerCertificate?'checked':''} style="width:auto"> الثقة بشهادة الخادم (شهادة ذاتية داخلية)</label></div>`:''}
+</div>
+<p class="muted">تُنشأ قاعدة البيانات وجداول MEGO تلقائياً إن لم توجد، بشرط صلاحية المستخدم. كلمة المرور تُحفظ مشفرة بأداة نظام التشغيل${info.safeStorageAvailable?'':' (غير متاحة على هذا الجهاز، فستُطلب كل تشغيل ولن تُحفظ صريحة)'}.</p>
+</div>`};
+el.innerHTML=`
+<p>الطريقة الحالية: <b>${esc(info.modeLabel)}</b>${info.mode==='sqlite'?' — ملف القاعدة: <span dir="ltr">'+esc(info.sqlitePath)+'</span>':''}</p>
+<p class="muted">اختر الطريقة التي تناسبك. عند التبديل تُؤخذ نسخة احتياطية أولاً، وتختار ترحيل بياناتك الحالية إلى الطريقة الجديدة أو استخدام بيانات القاعدة كما هي (أو البدء فارغاً إن كانت فارغة)، ولا يُفقد شيء صامتاً.</p>
+${modeOpt('sqlite','SQLite داخل الكمبيوتر (الموصى بها لجهاز واحد)','قاعدة SQL حقيقية في ملف .db واحد داخل جهازك، دون خادم ودون إنترنت، مع نسخ احتياطي تلقائي يومي للملف.')}
+${modeOpt('mssql','SQL Server على الشبكة','قاعدة واحدة على خادم في المحل، وكل الأجهزة والموظفين يعملون على البيانات نفسها، مع منع الكتابة فوق بيانات أحدث من جهاز آخر.')}
+${modeOpt('mysql','MySQL / MariaDB على الشبكة','مثل SQL Server: بيانات واحدة لعدة أجهزة على الشبكة، مع فحص إصدار ضد التعارض.')}
+${modeOpt('json','JSON محلي (احتياطي)','التخزين المحلي السابق في الجهاز مع نسخ JSON تلقائية. يبقى خياراً احتياطياً بسيطاً.')}
+${netFields('mssql','SQL Server',1433)}
+${netFields('mysql','MySQL',3306)}
+<div class="toolbar" style="margin-top:12px">
+<button class="btn light" onclick="dbTestConnection()">اختبار الاتصال</button>
+<button class="btn" onclick="dbApplySwitch()">تطبيق الطريقة المختارة</button>
+<button class="btn light" onclick="window.megoDesktop.dbOpenFolder()">فتح مجلد القاعدة والبيانات</button>
+${info.mode==='sqlite'?'<button class="btn light" onclick="dbExportSqlite()">تصدير ملف SQLite</button><button class="btn light" onclick="dbImportSqlite()">استيراد ملف SQLite</button>':''}
+</div>
+<div id="dbStatus" style="margin-top:10px"></div>`;
+dbModeChanged()}
+function dbSelectedMode(){const r=document.querySelector('input[name="dbMode"]:checked');return r?r.value:'json'}
+function dbModeChanged(){const m=dbSelectedMode();['mssql','mysql'].forEach(x=>{const el=document.getElementById('dbFields-'+x);if(el)el.classList.toggle('hidden',x!==m)})}
+function dbCollectCfg(mode){
+if(mode!=='mssql'&&mode!=='mysql')return{};
+const v=id=>{const el=document.getElementById(id);return el?el.value.trim():''};
+const cfg={server:v('db-'+mode+'-server'),port:+v('db-'+mode+'-port')||undefined,database:v('db-'+mode+'-database'),user:v('db-'+mode+'-user'),password:v('db-'+mode+'-password')};
+if(mode==='mssql'){cfg.encrypt=document.getElementById('db-mssql-encrypt').checked;cfg.trustServerCertificate=document.getElementById('db-mssql-trust').checked}
+return cfg}
+function dbStatus(msg,ok){const el=document.getElementById('dbStatus');if(el)el.innerHTML=`<div class="alert" style="${ok?'':'background:#fdecea;color:#8b1e1e'}">${esc(msg)}</div>`;toast(msg)}
+async function dbTestConnection(){
+if(!requireRole(ADMIN_ONLY,'إعدادات قاعدة البيانات للمدير فقط'))return;
+const mode=dbSelectedMode();dbStatus('جارٍ اختبار الاتصال...',true);
+const r=await window.megoDesktop.dbTest(mode,dbCollectCfg(mode));
+dbStatus(r.ok?r.message:r.error,r.ok)}
+async function dbApplySwitch(){
+if(!requireRole(ADMIN_ONLY,'إعدادات قاعدة البيانات للمدير فقط'))return;
+const mode=dbSelectedMode(),cfg=dbCollectCfg(mode);
+dbStatus('جارٍ فحص الطريقة الجديدة...',true);
+const prep=await window.megoDesktop.dbPrepareSwitch(mode,cfg);
+if(!prep.ok)return dbStatus(prep.error,false);
+const label=(dbInfoCache&&dbInfoCache.modes&&dbInfoCache.modes[mode])||mode;
+const targetNote=prep.hasData?`القاعدة الجديدة فيها بيانات MEGO موجودة (إصدار ${prep.version}).`:'القاعدة الجديدة فارغة بعد.';
+openModal(`<h2>التبديل إلى: ${esc(label)}</h2>
+<p>${targetNote}</p>
+<p class="muted">قبل التبديل تُؤخذ نسخة احتياطية من بياناتك الحالية تلقائياً. اختر:</p>
+<div class="toolbar" style="margin-top:14px;flex-direction:column;align-items:stretch">
+<button class="btn" onclick="dbDoSwitch('${mode}',true)">ترحيل بياناتي الحالية إلى الطريقة الجديدة${prep.hasData?' (تستبدل بيانات القاعدة الموجودة)':''}</button>
+<button class="btn light" onclick="dbDoSwitch('${mode}',false)">${prep.hasData?'استخدام بيانات القاعدة الموجودة كما هي':'البدء فارغاً في الطريقة الجديدة'}</button>
+<button class="btn light" onclick="closeModal()">إلغاء — إبقاء الطريقة الحالية</button>
+</div>`)}
+async function dbDoSwitch(mode,migrate){
+closeModal();
+const cfg=dbCollectCfg(mode);
+const r=await window.megoDesktop.dbSwitch(mode,cfg,migrate,serializeRoot());
+if(!r.ok)return dbStatus(r.error,false);
+if(r.fresh){root=normalizeRoot(null);attachRoot();ensureProData();currentUser=null;try{sessionStorage.removeItem('mego_session')}catch(x){}
+save({system:true});showLogin()}
+else if(r.state){applyDbState(r.state)}
+dbInfoCache=null;renderAll();
+dbStatus('أصبحت قاعدة البيانات: '+r.modeLabel+(r.backupFile?'. النسخة الاحتياطية قبل التبديل محفوظة في مجلد النسخ.':''),true)}
+function applyDbState(raw){
+root=normalizeRoot(JSON.parse(raw));attachRoot();ensureProData();
+loadedVersion=+root._v||0;lastSavedRaw=raw;
+try{localStorage.setItem('mego_pro_v1',raw)}catch(e){}
+if(currentUser){const me=root.users.find(u=>u.id===currentUser.id&&u.active);currentUser=me||null;
+if(!currentUser){try{sessionStorage.removeItem('mego_session')}catch(x){}showLogin()}}
+applyBg()}
+async function dbExportSqlite(){
+if(!requireRole(ADMIN_ONLY,'تصدير قاعدة البيانات للمدير فقط'))return;
+const r=await window.megoDesktop.dbExportSqlite();
+if(r.canceled)return;
+dbStatus(r.ok?'صُدّرت قاعدة SQLite إلى: '+r.file:('تعذر التصدير: '+r.error),r.ok)}
+async function dbImportSqlite(){
+if(!requireRole(ADMIN_ONLY,'استيراد قاعدة البيانات للمدير فقط'))return;
+if(!confirm('سيستبدل ملف SQLite المختار قاعدة البيانات الحالية، بعد أخذ نسخة احتياطية من بياناتك الحالية. هل تريد المتابعة؟'))return;
+const r=await window.megoDesktop.dbImportSqlite(serializeRoot());
+if(r.canceled)return;
+if(!r.ok)return dbStatus('تعذر الاستيراد: '+r.error,false);
+applyDbState(r.state);dbInfoCache=null;renderAll();
+dbStatus('استُوردت قاعدة SQLite وأصبحت هي قاعدة البيانات الحالية.',true)}
+async function initDesktopDb(){
+if(!isDesktopApp())return;
+window.megoDesktop.onDbEvent(ev=>{
+if(ev.type==='conflict'&&ev.state){applyDbState(ev.state);renderAll()}
+toast(ev.message)});
+try{
+const localRaw=localStorage.getItem('mego_pro_v1')||'';
+const r=await window.megoDesktop.dbLoadInitial(localRaw);
+if(!r.ok){toast(r.error);return}
+if(r.state&&r.state!==localRaw){applyDbState(r.state);
+const sid=(()=>{try{return sessionStorage.getItem('mego_session')}catch(x){return null}})();
+const u=sid?root.users.find(x=>x.id===sid&&x.active):null;
+if(u&&!u.mustChange){currentUser=u;enterApp()}else{currentUser=null;showLogin()}
+renderAll()}
+if(r.migrated)toast('رُحّلت بياناتك من JSON إلى قاعدة البيانات تلقائياً دون فقد.');
+if(r.warning)toast(r.warning);
+}catch(e){/* تبقى النسخة المحلية تعمل */}
+}
 function renderSettings(){const s=db.settings;$('#page-settings').innerHTML=`<div class="card"><h2>بيانات المنشأة</h2><form class="form" onsubmit="saveSettings(event)"><div class="field"><label>اسم المنشأة</label><input name="company" value="${esc(s.company)}"></div><div class="field"><label>الرقم الضريبي</label><input name="vatNo" value="${esc(s.vatNo)}"></div><div class="field"><label>السجل التجاري</label><input name="cr" value="${esc(s.cr)}"></div><div class="field"><label>الجوال</label><input name="phone" value="${esc(s.phone)}"></div><div class="field"><label>العنوان</label><input name="address" value="${esc(s.address)}"></div><div class="field"><label>نسبة الضريبة %</label><input name="vatRate" type="number" min="0" step="0.01" value="${s.vatRate}"></div><div class="field"><label>&nbsp;</label><button class="btn">حفظ الإعدادات</button></div></form></div>
 <div class="card" style="margin-top:16px"><h2>النسخ الاحتياطي والبيانات</h2><p class="muted">البيانات محفوظة في متصفح هذا الجهاز. نزّل نسخة احتياطية قبل تغيير الجهاز أو مسح بيانات المتصفح.</p><div class="toolbar"><button class="btn" onclick="backup()">نسخة احتياطية لكل الشركات JSON</button><button class="btn light" onclick="backupCurrentCompany()">نسخة الشركة الحالية فقط</button><label class="btn light" style="display:inline-block">استعادة نسخة<input type="file" accept=".json" class="hidden" onchange="restoreBackup(event)"></label><button class="btn danger" onclick="openResetCompanyModal()">تصفير أرصدة الشركة الحالية</button><button class="btn danger" onclick="resetData()">تصفير البرنامج كاملاً (كل الشركات والمستخدمين)</button></div></div>
 <div class="card" style="margin-top:16px"><h2>عدد الفواتير والتقارير: غير محدود</h2><p>لا يوجد حد لعدد فواتير البيع والشراء وعروض الأسعار والإشعارات والقيود والسندات والتقارير الصادرة في أي شركة أو سنة، والترقيم متسلسل لا ينتهي ولا يعاد. القوائم تعرض 100 صف في الصفحة للأداء فقط، أما البحث والإجماليات والتقارير والتصدير والنسخ الاحتياطي فتشمل كل المستندات دون قصّ.</p><p class="muted">القيد العملي الوحيد هو مساحة تخزين الجهاز. حجم بياناتك الحالي: <b>${dataSizeLabel()}</b> • فواتير بيع: <b>${db.invoices.length}</b> • فواتير شراء: <b>${db.purchases.length}</b> • قيود: <b>${db.journal.length}</b>. نسخة المتصفح محدودة بمساحة تخزين المتصفح (نحو 5–10 ميغابايت غالباً) وينبّهك البرنامج عند الاقتراب منها، أما نسخة ويندوز فتخزن محلياً على الجهاز بسعة أكبر بكثير. نزّل نسخة احتياطية دورياً.</p></div>
-<div class="card" style="margin-top:16px"><h2>ملاحظة الربط الحكومي</h2><p>هذه النسخة تعمل محلياً وتجهز الفواتير والضريبة والتقارير. البرنامج يجهّز المرحلة الثانية محلياً: UUID وICV وPIH وXML بصيغة UBL 2.1 وتجزئة SHA-256 وإشعارات دائنة/مدينة وQR بتسعة حقول عند توفر التوقيع. شهادة CSID والتوقيع ECDSA والربط الفعلي بمنصة «فاتورة» تحتاج بوابة فاتورة (CSR/OTP) وخادماً وسيطاً؛ إعداداتها في لوحة الشركة. PDF/A-3 المضمّن XML يحتاج مكتبة/خادماً ولا يُولَّد من المتصفح.</p></div>${fiscalSettingsHTML()}${bgSettingsHTML()}${printerSettingsHTML()}`}
+<div class="card" style="margin-top:16px"><h2>ملاحظة الربط الحكومي</h2><p>هذه النسخة تعمل محلياً وتجهز الفواتير والضريبة والتقارير. البرنامج يجهّز المرحلة الثانية محلياً: UUID وICV وPIH وXML بصيغة UBL 2.1 وتجزئة SHA-256 وإشعارات دائنة/مدينة وQR بتسعة حقول عند توفر التوقيع. شهادة CSID والتوقيع ECDSA والربط الفعلي بمنصة «فاتورة» تحتاج بوابة فاتورة (CSR/OTP) وخادماً وسيطاً؛ إعداداتها في لوحة الشركة. PDF/A-3 المضمّن XML يحتاج مكتبة/خادماً ولا يُولَّد من المتصفح.</p></div>${fiscalSettingsHTML()}${bgSettingsHTML()}${printerSettingsHTML()}${dbSettingsHTML()}`;refreshDbSettings()}
 function saveSettings(e){if(!requireRole(ADMIN_ONLY,'الإعدادات للمدير فقط'))return;e.preventDefault();const f=new FormData(e.target);if(f.get('vatNo')&&!/^3\d{13}3$/.test(f.get('vatNo')))return toast('الرقم الضريبي يجب أن يكون 15 رقماً يبدأ وينتهي بـ3');if(+f.get('vatRate')<0||+f.get('vatRate')>100)return toast('نسبة الضريبة غير صحيحة');Object.assign(db.settings,{company:f.get('company'),vatNo:f.get('vatNo'),cr:f.get('cr'),phone:f.get('phone'),address:f.get('address'),vatRate:+f.get('vatRate')});syncCompanyName();save();toast('تم حفظ الإعدادات')}
 function download(name,content,type='text/plain'){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([content],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
 function backup(){if(!requireRole(ACCT_PLUS,'النسخ الاحتياطي للمحاسب أو المدير فقط'))return;download('mego-backup-all-companies-'+today()+'.json',JSON.stringify(JSON.parse(serializeRoot()),null,2),'application/json');toast('نُزّلت نسخة احتياطية لكل الشركات ('+root.companies.length+' شركة) مع المستخدمين')}
@@ -1871,6 +1994,6 @@ try{const rec=doIntercompanyTransfer({fromCompanyId:companyId,toCompanyId:root.a
 closeModal();save();toast('تم التحويل '+rec.no+' من فرع '+rec.fromCompanyName+' إلى الشركة الحالية بقيمة '+money(rec.amount))}catch(err){toast(err.message)}}
 
 function renderAll(){ensureProData();renderCompanyChip();renderUsers();renderStatements();renderDocStatements();renderPOS();renderQuotations();renderPayments();renderEmployees();renderAssets();renderBank();renderAudit();renderDashboard();renderInvoices();renderPurchases();peoplePage('customers');peoplePage('suppliers');renderInventoryCards();renderWarehouses();renderBranchStock();renderJournalReview();renderAccounts();renderReports();renderCostCenters();renderCompany();renderSettings()}
-bootAuth();bootDone=true;
+bootAuth();bootDone=true;initDesktopDb();
 </script>
 </body></html>
