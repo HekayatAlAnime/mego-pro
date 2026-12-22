@@ -34,7 +34,11 @@ input,select,textarea{width:100%;padding:10px 12px;border:1px solid var(--line);
 .hidden{display:none!important}.totalbox{background:#eef8f2;border-radius:14px;padding:14px;line-height:2}
 .itemrow{display:grid;grid-template-columns:2fr 1fr 1fr 1fr auto;gap:8px;margin:8px 0}@media(max-width:700px){.itemrow{grid-template-columns:1fr 1fr}}
 dialog{border:0;border-radius:18px;padding:0;max-width:760px;width:94%}dialog::backdrop{background:rgba(0,0,0,.35)}.modal{padding:22px}
-.toast{position:fixed;bottom:22px;right:22px;background:#123c30;color:#fff;padding:13px 18px;border-radius:12px;box-shadow:var(--shadow);z-index:20}
+.toast{position:fixed;inset:auto;top:18px;left:50%;transform:translateX(-50%);margin:0;width:max-content;max-width:min(92vw,640px);background:#123c30;color:#fff;padding:14px 22px;border:2px solid #ffd166;border-radius:14px;box-shadow:0 14px 40px rgba(0,0,0,.4);z-index:2147483647;font-weight:700;text-align:center;pointer-events:none}
+.toast[popover]{position:fixed;inset:auto;top:18px;left:50%;transform:translateX(-50%);margin:0}
+.bgwheel{display:flex;gap:18px;flex-wrap:wrap;align-items:center;background:var(--soft);border:2px dashed #0c8a68;border-radius:16px;padding:18px;margin:14px 0}
+.bgwheel input[type=color]{width:220px;height:96px;min-width:220px;padding:6px;border:3px solid #0c8a68;border-radius:16px;background:linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00);cursor:pointer}
+.bgcode{font-family:monospace;font-size:20px;font-weight:900;direction:ltr;display:inline-block;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px 14px}
 body.dark{--bg:#0d1f19;--card:#163128;--ink:#eafff5;--muted:#a9c4b8;--soft:#1d4436;--line:#285244}body.dark table,body.dark input,body.dark select,body.dark textarea{background:#163128;color:#eafff5}body.dark th{background:#1d4436;color:#eafff5}.printonly{display:none}@media print{aside,.top,.toolbar,.no-print{display:none!important}.app{display:block}main{padding:0}.card{box-shadow:none;border:0}}
 body.locked .app{display:none}.loginwrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:linear-gradient(180deg,#0a6b52,#084c3a)}.logincard{background:#fff;color:#17352b;border-radius:20px;padding:30px;max-width:420px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,.25);text-align:center}.logincard img{width:110px;height:110px;border-radius:24px}.logincard .field{text-align:right;margin:12px 0}.logincard input{background:#fff;color:#17352b;border:1px solid #cfe0d6}.loginerr{color:#c0392b;min-height:20px;font-size:14px;margin:8px 0}#userChip{display:inline-flex;gap:8px;align-items:center;flex-wrap:wrap}
 </style>
@@ -93,7 +97,7 @@ body.locked .app{display:none}.loginwrap{min-height:100vh;display:flex;align-ite
 <section id="page-users" class="hidden"></section>
 </main></div>
 <dialog id="modal"><div class="modal" id="modalBody"></div></dialog>
-<div id="toast" class="toast hidden"></div>
+<div id="toast" class="toast hidden" popover="manual" role="status" aria-live="polite"></div>
 <script>
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const money=n=>Number(n||0).toLocaleString('ar-SA',{minimumFractionDigits:2,maximumFractionDigits:2})+' ر.س';
@@ -119,8 +123,16 @@ function storageState(){try{const raw=localStorage.getItem('mego_pro_v1');if(!ra
 function isStale(){const st=storageState();return !!(st&&st.raw!==lastSavedRaw&&st.version!==loadedVersion)}
 function reloadFromStorage(){const st=storageState();if(!st)return false;root=normalizeRoot(st.data);attachRoot();loadedVersion=st.version;lastSavedRaw=st.raw;ensureProData();return true}
 function guardFresh(){if(isStale()){reloadFromStorage();renderAll();toast('وُجدت بيانات أحدث من تبويب آخر، فأُعيد تحميلها قبل المتابعة حتى لا تُستبدل')}return true}
-function save(opts){opts=opts||{};if(!opts.system&&currentUser&&currentUser.role==='viewer'){toast('صلاحية المشاهد عرض فقط: لا يمكن الحفظ أو التعديل');if(storageState())reloadFromStorage();renderAll();return false}if(!opts.system&&!currentUser&&typeof bootDone!=='undefined'&&bootDone){toast('سجّل الدخول أولاً');return false}if(isStale()){reloadFromStorage();renderAll();toast('رُفض الحفظ: توجد بيانات أحدث من تبويب آخر، وأُعيد تحميلها. أعد إدخال تعديلك على النسخة الحديثة');return false}root._v=loadedVersion+1;try{const raw=serializeRoot();localStorage.setItem('mego_pro_v1',raw);loadedVersion=root._v;lastSavedRaw=raw}catch(e){root._v=loadedVersion;toast('تعذر الحفظ: مساحة المتصفح ممتلئة. نزّل نسخة احتياطية وقلّل حجم الشعار');return false}renderAll();return true}
-function toast(msg){const t=$('#toast');t.textContent=msg;t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),2600)}
+function save(opts){opts=opts||{};if(!opts.system&&currentUser&&currentUser.role==='viewer'){toast('صلاحية المشاهد عرض فقط: لا يمكن الحفظ أو التعديل');if(storageState())reloadFromStorage();renderAll();return false}if(!opts.system&&!currentUser&&typeof bootDone!=='undefined'&&bootDone){toast('سجّل الدخول أولاً');return false}if(isStale()){reloadFromStorage();renderAll();toast('رُفض الحفظ: توجد بيانات أحدث من تبويب آخر، وأُعيد تحميلها. أعد إدخال تعديلك على النسخة الحديثة');return false}root._v=loadedVersion+1;try{const raw=serializeRoot();localStorage.setItem('mego_pro_v1',raw);loadedVersion=root._v;lastSavedRaw=raw}catch(e){root._v=loadedVersion;toast('تعذر الحفظ: مساحة المتصفح ممتلئة. نزّل نسخة احتياطية وقلّل حجم الشعار');return false}if(!opts.noRender)renderAll();return true}
+let toastTimer=null;
+function hideToast(){const t=$('#toast');if(!t)return;t.classList.add('hidden');try{if(t.matches&&t.matches(':popover-open'))t.hidePopover()}catch(e){}}
+function showToastLayer(t){const dlg=document.querySelector('dialog[open]');
+if(typeof t.showPopover==='function'){if(t.parentElement!==document.body)document.body.appendChild(t);
+try{if(t.matches(':popover-open'))t.hidePopover();t.showPopover();return}catch(e){}}
+if(dlg)dlg.appendChild(t);else if(t.parentElement!==document.body)document.body.appendChild(t)}
+function toast(msg){const t=$('#toast');if(!t)return;t.textContent=msg;clearTimeout(toastTimer);
+showToastLayer(t);t.classList.remove('hidden');
+toastTimer=setTimeout(hideToast,3400)}
 
 /* ===== المستخدمون والصلاحيات ===== */
 const ROLE_LABELS={admin:'مدير',accountant:'محاسب',sales:'مبيعات',viewer:'مشاهد'};
@@ -261,16 +273,26 @@ root.style.setProperty('--ink',dark?'#eafff5':'#17352b');
 root.style.setProperty('--muted',dark?'#a9c4b8':'#6b7f77');
 root.style.setProperty('--soft',dark?'#24473a':'#dff3e8');
 root.style.setProperty('--line',dark?'#2e5546':'#dcebe2')}
-function saveBgColor(color){if(!requireRole(ADMIN_ONLY,'تغيير لون الخلفية من الإعدادات للمدير فقط'))return;guardFresh();
+let bgLiveTimer=null,bgLiveDenied=false;
+function saveBgColor(color){if(!requireRole(ADMIN_ONLY,'تغيير لون الخلفية من الإعدادات للمدير فقط'))return;guardFresh();clearTimeout(bgLiveTimer);
 db.settings.bgColor=color||'';applyBg();logAudit(color?'تغيير لون خلفية البرنامج إلى '+color:'إعادة لون الخلفية للافتراضي');
 if(save())toast(color?'تم تطبيق لون الخلفية وحفظه':'أُعيد لون الخلفية للافتراضي')}
+function liveBgColor(color){if(!currentUser||currentUser.role!=='admin'){if(!bgLiveDenied){bgLiveDenied=true;toast('تغيير لون الخلفية من الإعدادات للمدير فقط')}return}
+bgLiveDenied=false;db.settings.bgColor=color;applyBg();
+const code=document.getElementById('bgCustomCode');if(code)code.textContent=color;
+const prev=document.getElementById('bgPreview');if(prev)prev.style.background=color;
+clearTimeout(bgLiveTimer);bgLiveTimer=setTimeout(()=>{save({noRender:true})},400)}
 function bgSettingsHTML(){const cur=db.settings.bgColor||'';
 return`<div class="card" style="margin-top:16px"><h2>لون خلفية البرنامج</h2>
-<p class="muted">اختر لوناً جاهزاً أو لوناً مخصصاً. يُطبَّق فوراً ويُحفظ ويبقى بعد إعادة الفتح، ويُضبط لون النص تلقائياً للتباين. الفاتورة وكشوفات PDF تبقى بالوضع النهاري دائماً.</p>
-<div class="toolbar">${BG_PRESETS.map(c=>`<button type="button" title="${c}" onclick="saveBgColor('${c}')" style="width:42px;height:42px;border-radius:12px;border:2px solid ${cur===c?'#0c8a68':'#cfe0d6'};background:${c};cursor:pointer"></button>`).join('')}</div>
-<div class="toolbar" style="align-items:center"><label>لون مخصص <input type="color" id="bgCustom" value="${cur||'#f4fbf7'}" style="width:70px;height:42px;padding:2px;vertical-align:middle"></label>
-<button class="btn" onclick="saveBgColor(document.getElementById('bgCustom').value)">تطبيق اللون المخصص</button>
-<button class="btn light" onclick="saveBgColor('')">إعادة للافتراضي</button></div></div>`}
+<p class="muted">اختر أي لون من عجلة الألوان الكاملة أو لوناً جاهزاً. يُطبَّق فوراً أثناء الاختيار ويُحفظ ويبقى بعد إعادة الفتح، ويُضبط لون النص تلقائياً للتباين. الفاتورة وكشوفات PDF تبقى بالوضع النهاري دائماً.</p>
+<div class="bgwheel"><label style="font-weight:900;font-size:17px">عجلة الألوان الكاملة<br><span class="muted" style="font-weight:400;font-size:14px">اضغط العجلة لاختيار أي لون — جميع الألوان متاحة، ويُطبَّق ويُحفظ فوراً</span><br>
+<input type="color" id="bgCustom" value="${cur||'#f4fbf7'}" oninput="liveBgColor(this.value)" onchange="saveBgColor(this.value)" aria-label="عجلة الألوان الكاملة لخلفية البرنامج"></label>
+<div><div class="muted">اللون الحالي</div><span id="bgPreview" style="display:inline-block;width:64px;height:64px;border-radius:14px;border:2px solid #0c8a68;background:${cur||'#f4fbf7'};vertical-align:middle"></span>
+<span class="bgcode" id="bgCustomCode">${cur||'الافتراضي'}</span>
+<div class="toolbar" style="margin-top:12px"><button class="btn" onclick="saveBgColor(document.getElementById('bgCustom').value)">تطبيق اللون المخصص</button>
+<button class="btn light" onclick="saveBgColor('')">إعادة للافتراضي</button></div></div></div>
+<h3>ألوان جاهزة</h3>
+<div class="toolbar">${BG_PRESETS.map(c=>`<button type="button" title="${c}" onclick="saveBgColor('${c}')" style="width:42px;height:42px;border-radius:12px;border:2px solid ${cur===c?'#0c8a68':'#cfe0d6'};background:${c};cursor:pointer"></button>`).join('')}</div></div>`}
 /* ===== كشوفات الحسابات ===== */
 let stmtState={kind:'account',id:'',from:'',to:'',q:'',costCenter:''};
 function stmtEntities(kind){if(kind==='customer')return db.customers.map(c=>({id:c.id,label:c.name}));
@@ -713,7 +735,7 @@ function modalToolbar(){return `<div class="toolbar" style="justify-content:spac
 function snapshotModal(){const body=$('#modalBody'),clone=body.cloneNode(true);const orig=body.querySelectorAll('input,select,textarea'),copy=clone.querySelectorAll('input,select,textarea');orig.forEach((el,i)=>{const c=copy[i];if(!c)return;if(el.tagName==='SELECT'){[...el.options].forEach((o,j)=>{if(o.selected)c.options[j].setAttribute('selected','');else c.options[j].removeAttribute('selected')})}else if(el.type==='checkbox'||el.type==='radio'){if(el.checked)c.setAttribute('checked','');else c.removeAttribute('checked')}else if(el.tagName==='TEXTAREA'){c.textContent=el.value}else{c.setAttribute('value',el.value)}});return clone.innerHTML}
 function openModal(html){const m=$('#modal');if(m.open)modalStack.push(snapshotModal());else modalStack=[];
 $('#modalBody').innerHTML=modalToolbar()+html;
-if(!m.open)m.showModal()}
+if(!m.open)m.showModal();const _t=$('#toast');if(_t&&!_t.classList.contains('hidden'))showToastLayer(_t)}
 function modalBack(){const prev=modalStack.pop();if(prev===undefined)return closeModal();
 $('#modalBody').innerHTML=prev}
 function closeModal(){modalStack=[];const m=$('#modal');if(m.open)m.close()}
